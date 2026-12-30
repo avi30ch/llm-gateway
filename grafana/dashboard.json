@@ -1,0 +1,88 @@
+{
+  "title": "LLM Gateway",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Request rate",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum(rate(llm_gateway_requests_total[1m]))",
+          "legendFormat": "requests/s"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Latency",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(llm_gateway_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(llm_gateway_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Cache hits and misses",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "rate(llm_gateway_cache_hits_total[1m])", "legendFormat": "hits" },
+        { "expr": "rate(llm_gateway_cache_misses_total[1m])", "legendFormat": "misses" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Fallbacks and provider errors",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "targets": [
+        { "expr": "rate(llm_gateway_fallbacks_total[1m])", "legendFormat": "fallbacks" },
+        { "expr": "sum(rate(llm_gateway_provider_errors_total[1m])) by (provider)", "legendFormat": "{{provider}}" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Tokens and cost",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "targets": [
+        { "expr": "sum(rate(llm_gateway_tokens_total[1m])) by (type)", "legendFormat": "{{type}} tokens/s" },
+        { "expr": "rate(llm_gateway_cost_usd_total[1m])", "legendFormat": "usd/s" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Budget rejections",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 16 },
+      "targets": [{ "expr": "llm_gateway_requests_limited_total", "legendFormat": "limited" }]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Auth failures",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 16 },
+      "targets": [{ "expr": "llm_gateway_auth_failures_total", "legendFormat": "auth fail" }]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Open circuits",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 16 },
+      "targets": [{ "expr": "llm_gateway_circuit_open", "legendFormat": "{{target}}" }]
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache-dependency-path: gateway/go.sum
+      - name: Lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: v1.64.8
+          working-directory: gateway
+      - name: Test
+        env:
+          REDIS_ADDR: localhost:6379
+        run: go test ./... -race -count=1
+
+  control-plane:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: llmgw
+          POSTGRES_PASSWORD: llmgw
+          POSTGRES_DB: llmgw_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U llmgw -d llmgw_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: control-plane
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: control-plane/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Test
+        env:
+          DATABASE_URL: postgres://llmgw:llmgw@localhost:5432/llmgw_test
+          REDIS_URL: redis://localhost:6379
+        run: npm test
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start stack
+        run: docker compose up --build -d
+      - name: Wait for gateway
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/readyz && curl -fsS http://localhost:8090/readyz; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Demo request
+        run: |
+          body=$(curl -fsS http://localhost:8080/v1/chat/completions \
+            -H "X-API-Key: demo-api-key" \
+            -H "Content-Type: application/json" \
+            -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hello"}]}')
+          echo "$body"
+          echo "$body" | grep -q '"object":"chat.completion"'
+          tenants_body=$(curl -fsS http://localhost:8090/v1/tenants -H "X-Admin-Key: local-admin-key")
+          echo "$tenants_body"
+          echo "$tenants_body" | grep -q '"name":"demo"'
+          curl -fsS http://localhost:8090/openapi.yaml | grep -q "LLM Gateway Control Plane REST API"
+          curl -fsS http://localhost:8080/metrics | grep -q "llm_gateway_requests_total"
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
+  kind-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kind and kubectl
+        run: |
+          curl -fsSL -o /tmp/kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+          chmod +x /tmp/kind
+          sudo mv /tmp/kind /usr/local/bin/kind
+          curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/v1.32.2/bin/linux/amd64/kubectl"
+          chmod +x /tmp/kubectl
+          sudo mv /tmp/kubectl /usr/local/bin/kubectl
+      - name: Create cluster and deploy
+        run: ./scripts/kind-up.sh
+      - name: Smoke test gateway
+        run: ./scripts/k8s-smoke.sh
+      - name: Dump cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n llm-gateway get pods,svc,hpa
+          kubectl -n llm-gateway describe pods
+          kubectl -n llm-gateway logs deploy/gateway --tail=100 || true
+          kubectl -n llm-gateway logs deploy/control-plane --tail=100 || true
+      - name: Delete cluster
+        if: always()
+        run: kind delete cluster --name llm-gateway

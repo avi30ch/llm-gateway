@@ -1,0 +1,42 @@
+# Binaries
+/gateway/bin/
+/gateway/gateway
+/mock-llm/mock-llm
+*.exe
+*.test
+*.out
+
+# Go
+/gateway/vendor/
+/mock-llm/vendor/
+
+# Node
+control-plane/node_modules/
+control-plane/dist/
+control-plane/coverage/
+npm-debug.log*
+
+# Env and local secrets
+.env
+.env.local
+*.pem
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Redis dump from local runs
+dump.rdb
+
+# Test / bench artifacts
+coverage.out
+coverage.html
+*.log
+/tmp/
+scripts/bench-results.json
+loadtest-summary.json
+/tmp/llm-bench/
+
+# Docker
+.docker/
