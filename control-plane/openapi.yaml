@@ -1,0 +1,252 @@
+openapi: 3.0.3
+info:
+  title: LLM Gateway Control Plane REST API
+  version: 1.0.0
+  description: |
+    Versioned REST API for tenants, API keys, routing and budget policies, and live usage.
+    All business routes live under `/v1` and return JSON. Errors use a consistent envelope.
+servers:
+  - url: http://localhost:8090
+    description: Local docker compose
+security:
+  - AdminApiKey: []
+  - BearerAdmin: []
+tags:
+  - name: Tenants
+  - name: API Keys
+  - name: Policies
+  - name: Metrics
+paths:
+  /healthz:
+    get:
+      security: []
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service is up
+  /readyz:
+    get:
+      security: []
+      summary: Readiness probe
+      responses:
+        "200":
+          description: Postgres and Redis are reachable
+        "503":
+          description: A dependency is unavailable
+  /v1/tenants:
+    get:
+      tags: [Tenants]
+      summary: List tenants
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Paginated tenant list
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Tenants]
+      summary: Create a tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantCreate"
+      responses:
+        "201":
+          description: Tenant created
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/tenants/{tenantId}:
+    parameters:
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      tags: [Tenants]
+      summary: Get a tenant
+      responses:
+        "200":
+          description: Tenant
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Tenants]
+      summary: Update a tenant
+      responses:
+        "200":
+          description: Updated tenant
+    delete:
+      tags: [Tenants]
+      summary: Delete a tenant
+      responses:
+        "204":
+          description: Tenant deleted
+  /v1/tenants/{tenantId}/api-keys:
+    parameters:
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      tags: [API Keys]
+      summary: List API keys for a tenant
+      responses:
+        "200":
+          description: Paginated API key list. Secrets are never returned here.
+    post:
+      tags: [API Keys]
+      summary: Create an API key
+      description: The plaintext secret is returned once in this response.
+      responses:
+        "201":
+          description: API key created
+  /v1/tenants/{tenantId}/api-keys/{keyId}:
+    parameters:
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/KeyId"
+    get:
+      tags: [API Keys]
+      summary: Get API key metadata
+      responses:
+        "200":
+          description: API key metadata
+    delete:
+      tags: [API Keys]
+      summary: Revoke an API key
+      responses:
+        "200":
+          description: API key revoked
+  /v1/tenants/{tenantId}/api-keys/{keyId}/rotate:
+    post:
+      tags: [API Keys]
+      summary: Rotate an API key
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/KeyId"
+      responses:
+        "201":
+          description: Replacement key created
+  /v1/policies:
+    get:
+      tags: [Policies]
+      summary: List routing and budget policies
+      responses:
+        "200":
+          description: Paginated policy list
+  /v1/policies/{tenantId}:
+    parameters:
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      tags: [Policies]
+      summary: Get the policy for a tenant
+      responses:
+        "200":
+          description: Policy
+    put:
+      tags: [Policies]
+      summary: Replace the policy for a tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Policy"
+      responses:
+        "200":
+          description: Policy replaced and published to the gateway
+  /v1/tenants/{tenantId}/metrics:
+    get:
+      tags: [Metrics]
+      summary: Get live usage metrics for a tenant
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      responses:
+        "200":
+          description: Token, cost, cache, fallback, and latency counters collected by the gateway
+components:
+  securitySchemes:
+    AdminApiKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Key
+    BearerAdmin:
+      type: http
+      scheme: bearer
+  parameters:
+    TenantId:
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    KeyId:
+      name: keyId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: Missing or invalid admin credentials
+    InvalidRequest:
+      description: Request validation failed
+    NotFound:
+      description: Resource not found
+    Conflict:
+      description: Resource conflict
+  schemas:
+    TenantCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        policy:
+          $ref: "#/components/schemas/Policy"
+    Policy:
+      type: object
+      required:
+        [tokens_per_minute, daily_budget_usd, monthly_budget_usd, cache_ttl_seconds, default_model, routes]
+      properties:
+        tokens_per_minute:
+          type: integer
+        daily_budget_usd:
+          type: number
+        monthly_budget_usd:
+          type: number
+        cache_ttl_seconds:
+          type: integer
+        default_model:
+          type: string
+        routes:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: object
+              required: [provider, model]
+              properties:
+                provider:
+                  type: string
+                  enum: [openai, bedrock]
+                model:
+                  type: string
+                region:
+                  type: string
