@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: llm-gateway/gateway
+    newName: llm-gateway/gateway
+    newTag: local
+  - name: llm-gateway/control-plane
+    newName: llm-gateway/control-plane
+    newTag: local
+  - name: llm-gateway/mock-providers
+    newName: llm-gateway/mock-providers
+    newTag: local
+patches:
+  - path: nodeport.yaml

@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-providers
+  namespace: llm-gateway
+  labels:
+    app: mock-providers
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mock-providers
+  template:
+    metadata:
+      labels:
+        app: mock-providers
+    spec:
+      containers:
+        - name: mock-providers
+          image: llm-gateway/mock-providers:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: llm-gateway-config
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-providers
+  namespace: llm-gateway
+spec:
+  selector:
+    app: mock-providers
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http

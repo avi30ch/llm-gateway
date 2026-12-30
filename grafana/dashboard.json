@@ -1,0 +1,89 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Request rate",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum(rate(llm_gateway_requests_total[1m])) by (code)",
+          "legendFormat": "{{code}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Latency",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(llm_gateway_request_duration_seconds_bucket[5m])) by (le, cache))",
+          "legendFormat": "p50 {{cache}}",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(llm_gateway_request_duration_seconds_bucket[5m])) by (le, cache))",
+          "legendFormat": "p99 {{cache}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Cache hits and misses",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "rate(llm_gateway_cache_hits_total[1m])", "legendFormat": "hits", "refId": "A" },
+        { "expr": "rate(llm_gateway_cache_misses_total[1m])", "legendFormat": "misses", "refId": "B" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Tokens",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "targets": [
+        { "expr": "rate(llm_gateway_tokens_total[1m])", "legendFormat": "{{direction}}", "refId": "A" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Fallbacks and limits",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "targets": [
+        { "expr": "rate(llm_gateway_fallbacks_total[1m])", "legendFormat": "fallbacks", "refId": "A" },
+        { "expr": "sum(rate(llm_gateway_limited_total[1m])) by (reason)", "legendFormat": "{{reason}}", "refId": "B" }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Cost (USD)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 16 },
+      "targets": [
+        { "expr": "llm_gateway_cost_microdollars_total / 1000000", "legendFormat": "usd", "refId": "A" }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Auth failures",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 16 },
+      "targets": [
+        { "expr": "llm_gateway_auth_failures_total", "legendFormat": "auth", "refId": "A" }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["llm-gateway"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timezone": "utc",
+  "title": "LLM Gateway",
+  "uid": "llm-gateway",
+  "version": 1
+}
